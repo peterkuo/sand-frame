@@ -1,7 +1,7 @@
 # sand-frame 專案交接
 
 ## 目標與使用情境
-- 產品名稱：**液態流沙畫框**（`Sand Frame`），極簡相框式純靜態離線液態流沙畫 Web App，版本標記 `v001 · Beta`。
+- 產品名稱：**液態流沙畫框**（`Sand Frame`），極簡相框式純靜態離線液態流沙畫 Web App，版本標記 `v002 · Beta`。
 - 裝置定位：全裝置適用（手機直向呈現豎幅藝廊框、桌面與橫向呈現 16:10 橫幅擺飾框）；體感翻轉感測為行動裝置選用加值，桌面可使用「翻轉」按鈕或空白鍵 / `F`。
 - 80/20 與分享二分（R053）：主頁只留「翻轉 · 3 組自然色盤 · 留存 PNG 截圖」三組核心控件，連結分享按鈕置於「？」說明頁頂端顯眼處，保持相框極簡視覺重心。
 
@@ -49,7 +49,14 @@ node C:\projects\webApp\webapp-kit\tools\publish-app.mjs sand-frame --publish --
 - 部署與線上驗收狀態：待本輪建倉推送後更新確認。
 
 ## 已測項目與結果、實機待測項目
-- 自動化單元與離線／權限／物理守恆測試：`node --test tools/verify.mjs` **19/19 PASS**
+- **v002（2026-12-26，依 `docs/REVIEW.md` 修繕 Top 3 與關鍵 Bug）**：
+  - `#toast` 改採 Top Layer `popover="manual"`（含舊瀏覽器 fallback），確保 `<dialog>` 內點擊分享／體感／重鋪沙景時提示完整可見（R098）；點擊 `#resetSand` 並自動關閉彈窗以便直接看見新鋪山景，按 `R` 鍵亦補齊 Toast 回饋。
+  - `style.css` 將隱藏 `.icon-btn .btn-label` 的斷點由 `390px` 下修至 `340px`，iPhone 標準寬度（390px）完整顯示「留存／Save」文字並維持 ≥ 44px 熱區（R100）。
+  - 體感翻轉改以 `DeviceMotionEvent` 重力 `y` 軸反轉為主、放寬 `DeviceOrientationEvent` `beta`（±35°）為輔，且沙層流動中延後 `resizeOrientation()` 重置，避免旋轉手機誤洗正在沉降的沙山。
+  - 靜止狀態點擊畫框直接觸發翻轉、流動中點擊則輕拍釋放氣泡；修正 `nudge()` 空白區補泡條件與氣泡凍結死碼（等殘餘氣泡自然上浮消融再休眠）；主頁移除工程感 `#progressValue` 百分比讀數。
+  - 升級 `#saveShot` 支援行動裝置 Web Share Level 2（`navigator.canShare({ files })`）原生圖片分享，並為 `SandSimulation` 與 `#shareApp` 加入 `?p=&s=` 色盤與種子直連還原。
+  - 驗證結果：`node --test tools/verify.mjs` **20/20 PASS**、`stability-lint sand-frame` **0 error(s), 0 warn(s)**、`stability-smoke sand-frame` **5/5 gates PASS**。
+- 自動化單元與離線／權限／物理守恆測試：`node --test tools/verify.mjs` **20/20 PASS**
 - 靜態穩定度檢查：`stability-lint sand-frame` **0 error(s), 0 warn(s)**
 - 無頭 Edge 混沌煙霧測試：`stability-smoke sand-frame` **5/5 gates PASS**
 - 無頭 Edge 核心互動與視覺截圖驗證：桌面 `1280×800` 與手機 `390×844` 無水平溢位、翻轉沉降正常、3 色盤切換與 `localStorage` 持久化正常、PNG 截圖 Toast 正常、`?` 彈窗與 `feedback`/`catalogLink` 網址正確、`de` 最長字與 `ar` RTL 無破版、`file://` 實開 `offline.html` 運作正常、0 `console.error` / `pageerror`。

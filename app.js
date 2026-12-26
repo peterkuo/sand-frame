@@ -19,6 +19,17 @@ function loadLanguageChoice() {
   return lang;
 }
 
+function loadUrlOverrides() {
+  const params = new URLSearchParams(location.search);
+  const pRaw = params.get('p');
+  const sRaw = params.get('s');
+  const palette = pRaw !== null && /^[0-9]+$/.test(pRaw) && Number(pRaw) < SandEngine.PALETTES.length
+    ? Number(pRaw) : null;
+  const seed = sRaw !== null && /^[0-9]+$/.test(sRaw)
+    ? (Number(sRaw) >>> 0) : null;
+  return { palette, seed };
+}
+
 function loadSettings() {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
@@ -76,7 +87,6 @@ const canvas = el('sandCanvas');
 const ctx = canvas.getContext('2d', { alpha: false });
 const frameShell = el('frameShell');
 const statusText = el('statusText');
-const progressValue = el('progressValue');
 const speedSelect = el('speedSelect');
 const motionToggle = el('motionToggle');
 const toastEl = el('toast');
@@ -87,17 +97,22 @@ const resetSandBtn = el('resetSand');
 const swatchButtons = [el('palette0'), el('palette1'), el('palette2')];
 
 let choice = loadLanguageChoice();
+const urlOverrides = loadUrlOverrides();
 let settings = loadSettings();
+if (urlOverrides.palette !== null) {
+  settings.palette = urlOverrides.palette;
+}
 let toastTimer = null;
 let rafId = null;
 let isAnimatingFlip = false;
 let lastFrameTime = 0;
 let frameAccum = 0;
-let lastRenderedPct = -1;
 let lastRenderedSettled = null;
 let motionActive = false;
+let hasGravityReading = false;
 let lastTiltSide = null;
 let lastAutoFlipAt = 0;
+let pendingOrientation = null;
 let resizeObserver = null;
 
 // Set version badge (RELEASE stays exact e.g. 'v001'; Beta is visual-only).
@@ -129,17 +144,28 @@ function setRichParagraph(node, raw) {
   }
 }
 
+function hideToastImmediate() {
+  if (!toastEl) return;
+  if (typeof toastEl.hidePopover === 'function') {
+    try { toastEl.hidePopover(); } catch {}
+  }
+  toastEl.hidden = true;
+}
+
 function showToast(text) {
   if (!toastEl) return;
   toastEl.textContent = text;
   toastEl.hidden = false;
+  if (typeof toastEl.showPopover === 'function') {
+    // Re-open popover so it always stacks above an already-open modal <dialog> in the Top Layer.
+    try { toastEl.hidePopover(); } catch {}
+    try { toastEl.showPopover(); } catch {}
+  }
   toastEl.style.opacity = '1';
   if (toastTimer) clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {
     toastEl.style.opacity = '0';
-    toastTimer = setTimeout(() => {
-      toastEl.hidden = true;
-    }, 260);
+    toastTimer = setTimeout(hideToastImmediate, 260);
   }, 1800);
 }
 
@@ -190,7 +216,10 @@ function detectOrientation() {
   return window.innerWidth <= 720 && window.innerHeight > window.innerWidth ? 'portrait' : 'landscape';
 }
 
-const sim = new SandEngine.SandSimulation({ orientation: detectOrientation() });
+const sim = new SandEngine.SandSimulation({
+  orientation: detectOrientation(),
+  seed: urlOverrides.seed !== null ? urlOverrides.seed : undefined
+});
 
 // Offscreen sand buffer sized strictly to simulation grid (zero GC during animation).
 const bufferCanvas = document.createElement('canvas');
@@ -300,14 +329,11 @@ function drawFrame() {
 
 function updateStatusUI(force = false) {
   const t = messages[currentLang()];
-  const pct = Math.max(0, Math.min(100, sim.progress));
   const settled = sim.settled;
-  if (!force && pct === lastRenderedPct && settled === lastRenderedSettled) return;
-  lastRenderedPct = pct;
+  if (!force && settled === lastRenderedSettled) return;
   lastRenderedSettled = settled;
   const key = settled ? (sim.tick === 0 ? 'statusReady' : 'statusSettled') : 'statusFlowing';
   statusText.textContent = t[key];
-  progressValue.textContent = pct + '%';
 }
 
 function stopLoop() {
@@ -349,6 +375,14 @@ function loop(now) {
 
   if (!sim.settled) {
     rafId = requestAnimationFrame(loop);
+  } else if (pendingOrientation && pendingOrientation !== sim.orientation) {
+    const nextOri = pendingOrientation;
+    pendingOrientation = null;
+    if (sim.resizeOrientation(nextOri)) {
+      syncOffscreenBuffer();
+      drawFrame();
+      updateStatusUI(true);
+    }
   }
 }
 
@@ -419,23 +453,47 @@ function saveSnapshot() {
 
   const stamp = new Date().toISOString().slice(0, 19).replaceAll(':', '-').replace('T', '_');
   const filename = `sand-frame-${palette.id}-${stamp}.png`;
-  const finishToast = () => showToast(messages[currentLang()].savedToast);
+  const t = messages[currentLang()];
+  const finishToast = () => showToast(t.savedToast);
+  const isTouchDevice = Boolean(
+    (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ||
+    /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent || '')
+  );
+
+  function triggerDownload(blob) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.setAttribute('href', url);
+    a.download = filename;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    finishToast();
+  }
 
   if (out.toBlob) {
-    out.toBlob(blob => {
+    out.toBlob(async blob => {
       if (!blob) {
         fallbackDataUrl();
         return;
       }
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.setAttribute('href', url);
-      a.download = filename;
-      document.body.append(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      finishToast();
+      if (isTouchDevice && typeof File !== 'undefined' && navigator.share && navigator.canShare) {
+        try {
+          const file = new File([blob], filename, { type: 'image/png' });
+          if (navigator.canShare({ files: [file] })) {
+            await navigator.share({
+              files: [file],
+              title: t.appTitle,
+              text: t.shareText
+            });
+            return;
+          }
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+        }
+      }
+      triggerDownload(blob);
     }, 'image/png');
   } else {
     fallbackDataUrl();
@@ -452,11 +510,23 @@ function saveSnapshot() {
   }
 }
 
-async function shareApp() {
-  const t = messages[currentLang()];
-  const shareUrl = location.protocol === 'file:'
+function buildShareUrl() {
+  const base = location.protocol === 'file:'
     ? 'https://peterkuo.github.io/sand-frame/'
     : location.href.split('#')[0];
+  try {
+    const url = new URL(base);
+    url.searchParams.set('p', String(settings.palette));
+    url.searchParams.set('s', String(sim.seed));
+    return url.toString();
+  } catch {
+    return base;
+  }
+}
+
+async function shareApp() {
+  const t = messages[currentLang()];
+  const shareUrl = buildShareUrl();
   try {
     if (navigator.share) {
       await navigator.share({ title: t.appTitle, text: t.shareText, url: shareUrl });
@@ -473,12 +543,7 @@ async function shareApp() {
   }
 }
 
-function handleDeviceOrientation(event) {
-  if (!settings.motion) return;
-  const beta = event.beta;
-  if (typeof beta !== 'number' || Number.isNaN(beta)) return;
-  // Detect genuine inversion (phone turned near-upside-down relative to upright viewing)
-  const side = beta < -125 ? 'inverted' : beta > 25 ? 'upright' : null;
+function applyTiltSide(side) {
   if (!side) return;
   if (lastTiltSide && lastTiltSide !== side) {
     const now = Date.now();
@@ -488,6 +553,40 @@ function handleDeviceOrientation(event) {
     }
   }
   lastTiltSide = side;
+}
+
+function handleDeviceMotion(event) {
+  if (!settings.motion) return;
+  const g = event.accelerationIncludingGravity;
+  if (!g || typeof g.y !== 'number' || Number.isNaN(g.y)) return;
+  hasGravityReading = true;
+  // Detect natural 180-degree inversion along the device's vertical gravity axis
+  const side = g.y > 5.5 ? 'positive' : g.y < -5.5 ? 'negative' : null;
+  applyTiltSide(side);
+}
+
+function handleDeviceOrientation(event) {
+  if (!settings.motion || hasGravityReading) return;
+  const beta = event.beta;
+  if (typeof beta !== 'number' || Number.isNaN(beta)) return;
+  // Fallback when gravity acceleration is unavailable: upright (+35..+145) vs inverted (-35..-145)
+  const side = beta < -35 ? 'inverted' : beta > 35 ? 'upright' : null;
+  applyTiltSide(side);
+}
+
+function attachMotionListeners() {
+  if (motionActive) return;
+  window.addEventListener('devicemotion', handleDeviceMotion, { passive: true });
+  window.addEventListener('deviceorientation', handleDeviceOrientation, { passive: true });
+  motionActive = true;
+}
+
+function detachMotionListeners() {
+  if (!motionActive) return;
+  window.removeEventListener('devicemotion', handleDeviceMotion);
+  window.removeEventListener('deviceorientation', handleDeviceOrientation);
+  motionActive = false;
+  hasGravityReading = false;
 }
 
 function updateMotionUI() {
@@ -500,20 +599,29 @@ async function toggleMotionSensor() {
   const t = messages[currentLang()];
   if (settings.motion) {
     settings.motion = false;
-    motionActive = false;
-    window.removeEventListener('deviceorientation', handleDeviceOrientation);
+    detachMotionListeners();
     saveSettings();
     updateMotionUI();
     return;
   }
 
-  if (typeof window.DeviceOrientationEvent === 'undefined') {
+  const hasMotionApi = typeof window.DeviceMotionEvent !== 'undefined' ||
+    typeof window.DeviceOrientationEvent !== 'undefined';
+  if (!hasMotionApi) {
     showToast(t.motionUnavailable);
     return;
   }
 
   try {
-    if (typeof window.DeviceOrientationEvent.requestPermission === 'function') {
+    if (typeof window.DeviceMotionEvent !== 'undefined' &&
+        typeof window.DeviceMotionEvent.requestPermission === 'function') {
+      const state = await window.DeviceMotionEvent.requestPermission();
+      if (state !== 'granted') {
+        showToast(t.motionDenied);
+        return;
+      }
+    } else if (typeof window.DeviceOrientationEvent !== 'undefined' &&
+        typeof window.DeviceOrientationEvent.requestPermission === 'function') {
       const state = await window.DeviceOrientationEvent.requestPermission();
       if (state !== 'granted') {
         showToast(t.motionDenied);
@@ -522,10 +630,8 @@ async function toggleMotionSensor() {
     }
     settings.motion = true;
     lastTiltSide = null;
-    if (!motionActive) {
-      window.addEventListener('deviceorientation', handleDeviceOrientation, { passive: true });
-      motionActive = true;
-    }
+    hasGravityReading = false;
+    attachMotionListeners();
     saveSettings();
     updateMotionUI();
     showToast(t.motionEnabledToast);
@@ -560,10 +666,12 @@ shareAppBtn.onclick = shareApp;
 motionToggle.onclick = toggleMotionSensor;
 
 resetSandBtn.onclick = () => {
+  pendingOrientation = null;
   sim.seedLandscape();
   drawFrame();
   updateStatusUI(true);
   stopLoop();
+  if (dialog.open) dialog.close();
   showToast(messages[currentLang()].reseedToast);
 };
 
@@ -581,7 +689,11 @@ swatchButtons.forEach((btn, idx) => {
 });
 
 canvas.addEventListener('click', event => {
-  triggerNudge(event.clientX, event.clientY);
+  if (sim.settled) {
+    triggerFlip();
+  } else {
+    triggerNudge(event.clientX, event.clientY);
+  }
 });
 
 document.addEventListener('keydown', event => {
@@ -603,10 +715,12 @@ document.addEventListener('keydown', event => {
   } else if (k === '1' || k === '2' || k === '3') {
     selectPalette(Number(k) - 1);
   } else if (k === 'r') {
+    pendingOrientation = null;
     sim.seedLandscape();
     drawFrame();
     updateStatusUI(true);
     stopLoop();
+    showToast(messages[currentLang()].reseedToast);
   }
 });
 
@@ -618,13 +732,22 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
-// Safe orientation resize without dropping existing user session unexpectedly
+// Safe orientation resize: defer grid reset while sand is actively flowing
 window.addEventListener('resize', () => {
   const nextOri = detectOrientation();
-  if (sim.resizeOrientation(nextOri)) {
-    syncOffscreenBuffer();
-    updateStatusUI(true);
-    stopLoop();
+  if (nextOri !== sim.orientation) {
+    if (sim.settled) {
+      pendingOrientation = null;
+      if (sim.resizeOrientation(nextOri)) {
+        syncOffscreenBuffer();
+        updateStatusUI(true);
+        stopLoop();
+      }
+    } else {
+      pendingOrientation = nextOri;
+    }
+  } else {
+    pendingOrientation = null;
   }
   syncCanvasDisplaySize();
 });
@@ -635,10 +758,11 @@ if (typeof ResizeObserver !== 'undefined') {
 }
 
 // Re-attach orientation listener only if device doesn't need interactive permission gate.
-if (settings.motion && typeof window.DeviceOrientationEvent !== 'undefined' &&
-    typeof window.DeviceOrientationEvent.requestPermission !== 'function') {
-  window.addEventListener('deviceorientation', handleDeviceOrientation, { passive: true });
-  motionActive = true;
+if (settings.motion &&
+    (typeof window.DeviceMotionEvent !== 'undefined' || typeof window.DeviceOrientationEvent !== 'undefined') &&
+    typeof (window.DeviceMotionEvent && window.DeviceMotionEvent.requestPermission) !== 'function' &&
+    typeof (window.DeviceOrientationEvent && window.DeviceOrientationEvent.requestPermission) !== 'function') {
+  attachMotionListeners();
 }
 
 // Initial boot

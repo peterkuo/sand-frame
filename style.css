@@ -270,21 +270,16 @@ button:active { transform: scale(0.98); filter: brightness(0.95); }
   min-height: 1.45rem;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
   gap: 10px;
   padding-inline: 4px;
   font-size: 0.82rem;
   color: var(--soft);
+  text-align: center;
 }
 
 @media (orientation: portrait) and (max-width: 720px) {
   .status-row { max-width: min(100%, 26rem); }
-}
-
-.progress-value {
-  font-variant-numeric: tabular-nums;
-  min-width: 4ch;
-  text-align: end;
 }
 
 /* Bottom control bar (80/20 minimalism) */
@@ -364,7 +359,17 @@ button:active { transform: scale(0.98); filter: brightness(0.95); }
   font-weight: 500;
 }
 
-@media (max-width: 390px) {
+@media (max-width: 420px) {
+  .primary-btn {
+    min-width: 6.2rem;
+    padding-inline: 14px;
+  }
+  .icon-btn {
+    padding-inline: 12px;
+  }
+}
+
+@media (max-width: 340px) {
   .icon-btn .btn-label {
     display: none;
   }
@@ -372,18 +377,15 @@ button:active { transform: scale(0.98); filter: brightness(0.95); }
     width: 48px;
     padding: 0;
   }
-  .primary-btn {
-    min-width: 6.4rem;
-    padding-inline: 14px;
-  }
 }
 
-/* Non-shifting Toast */
+/* Non-shifting Top-Layer Toast */
 .toast {
   position: fixed;
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 78px);
-  left: 50%;
+  inset: auto auto calc(env(safe-area-inset-bottom, 0px) + 78px) 50%;
   transform: translateX(-50%);
+  margin: 0;
+  border: 0;
   max-width: min(90vw, 24rem);
   padding: 9px 16px;
   border-radius: 999px;
@@ -564,9 +566,6 @@ footer {
 }
 footer summary { color: var(--accent); cursor: pointer; min-height: 44px; display: inline-flex; align-items: center; }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.8rem; }
-
-/* RTL minor alignment polish */
-[dir="rtl"] .progress-value { text-align: start; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

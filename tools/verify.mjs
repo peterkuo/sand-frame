@@ -368,3 +368,28 @@ test('sand simulation preserves sand mass across flip, nudge, and settling', () 
     assert.ok(buf[0] !== 0 && buf[sim.size - 1] !== 0);
   }
 });
+
+test('top-layer toast, 390px save label visibility, and deterministic seed reproduction', () => {
+  const html = read('index.html');
+  const css = read('style.css');
+  assert.match(html, /id="toast"[^>]*popover="manual"/);
+  assert.doesNotMatch(css, /@media\s*\(max-width:\s*390px\)/);
+  assert.doesNotMatch(html, /id="progressValue"/);
+
+  const a = new SandSimulation({ orientation: 'landscape', seed: 424242 });
+  const b = new SandSimulation({ orientation: 'landscape', seed: 424242 });
+  assert.equal(a.seed, 424242);
+  assert.deepEqual(a.kind, b.kind);
+
+  // Nudge in empty water still spawns gentle bubbles even when resting bubbles >= 24
+  const before = a.bubbles.length;
+  a.nudge(0.5, 0.95);
+  assert.ok(a.bubbles.length >= before);
+  assert.equal(a.settled, false);
+  let ticks = 0;
+  while (ticks < 400 && !a.settled) {
+    a.step(2);
+    ticks++;
+  }
+  assert.equal(a.settled, true);
+});

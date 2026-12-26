@@ -99,7 +99,8 @@
       this.width = this.orientation === 'portrait' ? 224 : 320;
       this.height = this.orientation === 'portrait' ? 308 : 200;
       this.size = this.width * this.height;
-      this.rng = createRng(options.seed ?? (Date.now() ^ 0x51a7c3));
+      this.seed = ((options.seed !== undefined ? Number(options.seed) : (Date.now() ^ 0x51a7c3)) >>> 0) || 0x9e3779b9;
+      this.rng = createRng(this.seed);
 
       this.kind = new Uint8Array(this.size);
       this.shade = new Uint8Array(this.size);
@@ -110,6 +111,7 @@
       this.tick = 0;
       this.flipAge = 0;
       this.quietFrames = 0;
+      this.sandSettled = true;
       this.settled = true;
       this.progress = 100;
       this.activeMoves = 0;
@@ -119,7 +121,7 @@
       this.liquidRowLUT = new Uint32Array(this.height);
       this.sandLUT = [null, new Uint32Array(256), new Uint32Array(256), new Uint32Array(256), new Uint32Array(256)];
 
-      this.seedLandscape();
+      this.seedLandscape(this.seed);
     }
 
     resizeOrientation(orientation) {
@@ -140,7 +142,12 @@
     }
 
     seedLandscape(seed) {
-      if (seed !== undefined) this.rng = createRng(seed);
+      if (seed !== undefined) {
+        this.seed = (Number(seed) >>> 0) || 0x9e3779b9;
+      } else {
+        this.seed = (((Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0) || 0x9e3779b9);
+      }
+      this.rng = createRng(this.seed);
       const { width: w, height: h, rng } = this;
       this.kind.fill(0);
       this.shade.fill(0);
@@ -149,6 +156,7 @@
       this.tick = 0;
       this.flipAge = 0;
       this.quietFrames = 0;
+      this.sandSettled = true;
       this.activeMoves = 0;
       this.totalSand = 0;
       this.initialSandCounts = [0, 0, 0, 0, 0];
@@ -307,6 +315,7 @@
       this.shade = nextShade;
       this.flipAge = 0;
       this.quietFrames = 0;
+      this.sandSettled = false;
       this.settled = false;
       this.progress = 0;
       this._spawnBubbles(true);
@@ -334,16 +343,16 @@
         }
       }
 
-      if (!disturbed && this.bubbles.length < 24) {
-        for (let i = 0; i < 6; i++) {
+      if (!disturbed && this.bubbles.length < 140) {
+        for (let i = 0; i < 5; i++) {
           this.bubbles.push({
-            x: Math.max(6, Math.min(w - 6, cx + (rng() - 0.5) * 32)),
-            y: Math.max(8, Math.min(h - 8, cy + (rng() - 0.5) * 24)),
-            r: 1.5 + rng() * 2.5,
-            vx: (rng() - 0.5) * 0.3,
-            vy: -0.35 - rng() * 0.3,
+            x: Math.max(6, Math.min(w - 6, cx + (rng() - 0.5) * 28)),
+            y: Math.max(8, Math.min(h - 8, cy + (rng() - 0.5) * 22)),
+            r: 1.4 + rng() * 2.4,
+            vx: (rng() - 0.5) * 0.32,
+            vy: -0.38 - rng() * 0.32,
             phase: rng() * Math.PI * 2,
-            buoyancy: 0.025 + rng() * 0.02,
+            buoyancy: 0.028 + rng() * 0.022,
             escaping: true
           });
         }
@@ -375,7 +384,7 @@
           }
         }
 
-        if (!b.escaping && sandAbove > 0 && releasePressure > 0 && rng() < releasePressure) {
+        if (!b.escaping && (this.sandSettled || (sandAbove > 0 && releasePressure > 0 && rng() < releasePressure))) {
           b.escaping = true;
         }
 
@@ -432,10 +441,10 @@
           b.y = margin + 1;
           b.vy = 0;
           b.vx *= 0.85;
-          // Shrink bubbles gently once they reach the top surface after the sand has mostly cleared
-          if (this.settled && this.bubbles.length > 18 && rng() < 0.015) {
-            b.r -= 0.12;
-          } else if (age > 900 && rng() < 0.006) {
+          // Shrink bubbles gently once they reach the top surface after the sand has settled
+          if (this.sandSettled && this.bubbles.length > 22 && rng() < 0.14) {
+            b.r -= 0.18;
+          } else if (age > 900 && rng() < 0.008) {
             b.r -= 0.06;
           }
         } else if (b.y > h - margin - 2) {
@@ -614,13 +623,25 @@
 
         if (moves <= 3 && floatingSand <= 12) {
           this.quietFrames++;
-          if (this.quietFrames > 75) {
-            this.settled = true;
-            this.progress = 100;
-            break;
+          if (this.quietFrames > 45) {
+            this.sandSettled = true;
+          }
+          // Wait until lingering bubbles gracefully rise and thin to resting count before idling
+          if (this.sandSettled) {
+            const topBand = h * 0.36;
+            let lowBubbles = 0;
+            for (let bi = 0; bi < this.bubbles.length; bi++) {
+              if (this.bubbles[bi].y > topBand) lowBubbles++;
+            }
+            if ((this.bubbles.length <= 24 && lowBubbles === 0 && this.quietFrames > 75) || this.quietFrames > 260) {
+              this.settled = true;
+              this.progress = 100;
+              break;
+            }
           }
         } else {
           this.quietFrames = 0;
+          this.sandSettled = false;
         }
       }
 
