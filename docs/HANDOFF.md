@@ -66,3 +66,5 @@ node C:\projects\webApp\webapp-kit\tools\publish-app.mjs sand-frame --publish --
 - 轉正（移除 `Beta` 標記）前，須依規範通過 5 角色黑盒假人驗貨（Persona QA）。
 - `DeviceOrientation` 需支援動作感測之行動裝置與 iOS 13+ 權限核准；桌面可改用「翻轉」按鈕或空白鍵 / `F`。
 - 旋轉視窗在直向與橫向版面之間切換時，會依新比例重塑初始山巒層理。
+
+- 2026-12-27 (v003): 依 R105/R154 補齊 `[hidden] { display: none !important; }` / `#toast:not(:popover-open):not(.show)` 防護，`stability-lint` 0 錯誤與 `stability-smoke` 8/8 通過。
