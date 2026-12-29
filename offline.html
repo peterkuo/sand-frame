@@ -591,6 +591,16 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.8rem; }
   }
   .frame-shell.flipping { transform: none; }
 }
+
+/* Allow narrow screens and wider locale fonts to reflow. */
+main { grid-template-columns: minmax(0, 1fr); }
+.controls { flex-wrap: wrap; }
+@media (max-width: 460px) {
+  .controls { gap: 6px; }
+  .controls .icon-btn { width: 48px; padding-inline: 0; }
+  .controls .icon-btn .btn-label { display: none; }
+  .primary-btn { min-width: 0; padding-inline: 10px; }
+}
 </style>
 </head>
 <body>
@@ -738,7 +748,7 @@ SOFTWARE.</pre></details>
     </footer>
   </dialog>
 <script>
-const RELEASE = 'v003';
+const RELEASE = 'v004';
 </script>
 <script>
 'use strict';

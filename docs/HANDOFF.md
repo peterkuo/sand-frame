@@ -68,3 +68,7 @@ node C:\projects\webApp\webapp-kit\tools\publish-app.mjs sand-frame --publish --
 - 旋轉視窗在直向與橫向版面之間切換時，會依新比例重塑初始山巒層理。
 
 - 2026-12-27 (v003): 依 R105/R154 補齊 `[hidden] { display: none !important; }` / `#toast:not(:popover-open):not(.show)` 防護，`stability-lint` 0 錯誤與 `stability-smoke` 8/8 通過。
+
+## v004 回歸檢查
+
+寬字型或德文介面下允許窄螢幕換行，檢查 360px 和 390px 不超出視窗。網頁與離線版都須可操作。
