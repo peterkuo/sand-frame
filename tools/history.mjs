@@ -26,27 +26,40 @@ function enableDownload() {
 }
 
 export function fixedHTML(html, version, license) {
-  const feedbackFree = String(html || '')
+  // Only the published v004 used this exact link. Preserve its original markup in the archive.
+  const legacyLink = "<a id=\"catalogLink\" href=\"https://peterkuo.github.io/webApps/\" target=\"_blank\" rel=\"noopener noreferrer\" data-text=\"catalogLink\">Explore more apps by TaiOne ↗</a>";
+  const legacy = version === 'v004';
+  const directory = legacy ? legacyLink : "<a id=\"moreApps\" href=\"https://peterkuo.github.io/webApps/\" target=\"_blank\" rel=\"noopener noreferrer\" data-text=\"catalogLink\">";
+  if (html.split(directory).length !== 2) throw Error('Expected one directory link for '+version);
+  const checkedHtml = legacy ? html.replace(legacyLink, '') : html;
+  const feedbackFree = String(checkedHtml || '')
     .replace(
       /<a id="feedback" href="https:\/\/peterkuo\.github\.io\/webApps\/feedback\/\?[^"]*" target="_blank" rel="noopener noreferrer" data-text="feedback">[^<]*<\/a>/g,
       ''
     )
     .replace(
-      /<a id="catalogLink" href="https:\/\/peterkuo\.github\.io\/webApps\/" target="_blank" rel="noopener noreferrer" data-text="catalogLink">[^<]*<\/a>/g,
+      /<a id="moreApps" href="https:\/\/peterkuo\.github\.io\/webApps\/" target="_blank" rel="noopener noreferrer" data-text="catalogLink">[^<]*<\/a>/g,
       ''
     );
+  const staticFeedbackFree = feedbackFree.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, m => m.slice(0, m.indexOf('>') + 1));
   if (!/^v\d{3,}$/.test(version) || !html.includes("const RELEASE = '"+version+"';") ||
       !html.includes('<head>') || !html.includes('</body>') ||
       !license.trim() || !html.includes(license.trim().replaceAll('&','&amp;').replaceAll('<','&lt;')) ||
-      /(?:href|src)\s*=|serviceWorker|goatcounter|\bfetch\s*\(|XMLHttpRequest|sendBeacon|WebSocket/i.test(feedbackFree))
+      /(?:href|src)\s*=/i.test(staticFeedbackFree) ||
+      /serviceWorker|goatcounter|\bfetch\s*\(|XMLHttpRequest|sendBeacon|WebSocket/i.test(feedbackFree))
     throw Error('Review offline content and license before archiving '+version);
 
   // Support the starter's storage methods. Fail closed for other persistence schemes.
   const key = 'archive:sand-frame:'+version+':';
-  const isolated = html.replace(/\blocalStorage\.(getItem|setItem|removeItem)\(/g,
-    (_,method)=>"localStorage."+method+"('"+key+"' + ");
-  if (/\blocalStorage\b|sessionStorage|indexedDB|document\.cookie|caches\.|navigator\.storage/.test(
-      html.replace(/\blocalStorage\.(getItem|setItem|removeItem)\(/g,'')))
+  const isolated = html
+    .replace(/\blocalStorage\.(getItem|setItem|removeItem)\(/g,
+      (_,method)=>"localStorage."+method+"('"+key+"' + ")
+    .replace(/\bindexedDB\.open\(/g, "indexedDB.open('"+key+"' + ");
+  const storageScan = html
+    .replace(/(<script\b[^>]*>)([\s\S]*?)(<\/script>)/gi, (_, o, b, c) => o + b.replace(/^\s*\/\/.*$/gm, '') + c)
+    .replace(/\blocalStorage\.(getItem|setItem|removeItem)\(/g,'')
+    .replace(/\bindexedDB\.open\(/g,'');
+  if (/\blocalStorage\b|sessionStorage|indexedDB|document\.cookie|caches\.|navigator\.storage/.test(storageScan))
     throw Error('Review storage isolation for '+version);
 
   const policy = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; base-uri 'none'; form-action 'none'";

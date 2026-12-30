@@ -82,10 +82,11 @@ el('errorRecover').onclick = () => {
 };
 
 const language = el('language');
-const dialog = document.querySelector('dialog');
+const dialog = document.getElementById('helpDialog') || document.querySelector('dialog[aria-labelledby="guide"]');
 const canvas = el('sandCanvas');
-const ctx = canvas.getContext('2d', { alpha: false });
+const ctx = canvas.getContext('2d');
 const frameShell = el('frameShell');
+const frameStage = el('frameStage') || frameShell;
 const statusText = el('statusText');
 const speedSelect = el('speedSelect');
 const motionToggle = el('motionToggle');
@@ -200,6 +201,7 @@ function translate() {
   setRichParagraph(el('guidePalette'), t.guidePalette);
   setRichParagraph(el('guideSave'), t.guideSave);
   setRichParagraph(el('guideSensor'), t.guideSensor);
+  setRichParagraph(el('guideBackdrop'), t.guideBackdrop);
 
   const fb = el('feedback');
   if (fb) {
@@ -225,9 +227,25 @@ const sim = new SandEngine.SandSimulation({
 const bufferCanvas = document.createElement('canvas');
 bufferCanvas.width = sim.width;
 bufferCanvas.height = sim.height;
-const bufferCtx = bufferCanvas.getContext('2d', { alpha: false });
+const bufferCtx = bufferCanvas.getContext('2d');
 let imageData = bufferCtx.createImageData(sim.width, sim.height);
 let rgba32 = new Uint32Array(imageData.data.buffer);
+
+const backdrop = typeof createRealBackdrop === 'function' ? createRealBackdrop({
+  slug: 'sand-frame',
+  mode: 'dom',
+  anchor: 'desk',
+  domContactShadow: false,
+  dialog,
+  stageEl: frameStage,
+  showToast,
+  onChange: () => drawFrame(),
+  onEnterFraming: () => {
+    hideToastImmediate();
+    document.documentElement.classList.add('is-rb-framing');
+  },
+  onExitFraming: () => document.documentElement.classList.remove('is-rb-framing')
+}) : null;
 
 function syncOffscreenBuffer() {
   if (bufferCanvas.width !== sim.width || bufferCanvas.height !== sim.height) {
@@ -239,11 +257,13 @@ function syncOffscreenBuffer() {
 }
 
 function syncCanvasDisplaySize() {
-  const rect = canvas.parentElement.getBoundingClientRect();
-  if (!rect.width || !rect.height) return;
+  const host = canvas.parentElement;
+  const cssW = host.clientWidth || host.getBoundingClientRect().width;
+  const cssH = host.clientHeight || host.getBoundingClientRect().height;
+  if (!cssW || !cssH) return;
   const dpr = Math.min(2, window.devicePixelRatio || 1);
-  const w = Math.max(120, Math.round(rect.width * dpr));
-  const h = Math.max(120, Math.round(rect.height * dpr));
+  const w = Math.max(120, Math.round(cssW * dpr));
+  const h = Math.max(120, Math.round(cssH * dpr));
   if (canvas.width !== w || canvas.height !== h) {
     canvas.width = w;
     canvas.height = h;
@@ -315,11 +335,13 @@ function drawBubbles(targetCtx, targetW, targetH, palette) {
 function drawFrame() {
   syncOffscreenBuffer();
   const palette = SandEngine.PALETTES[settings.palette] || SandEngine.PALETTES[0];
-  sim.renderToUint32(rgba32, settings.palette);
+  const clearGlass = Boolean(backdrop && backdrop.isActive());
+  sim.renderToUint32(rgba32, settings.palette, clearGlass ? 42 : 255);
   bufferCtx.putImageData(imageData, 0, 0);
 
   const cw = canvas.width;
   const ch = canvas.height;
+  ctx.clearRect(0, 0, cw, ch);
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(bufferCanvas, 0, 0, cw, ch);
@@ -387,9 +409,10 @@ function loop(now) {
 }
 
 function isFrameSettled() {
-  return sim.settled;
+  return sim.settled && !(backdrop && backdrop.isFraming());
 }
 window.isFrameSettled = isFrameSettled;
+globalThis.webAppCanReload = isFrameSettled;
 
 function triggerFlip() {
   if (isAnimatingFlip) return;
@@ -448,7 +471,12 @@ function saveSnapshot() {
   octx.fillStyle = grad;
   octx.fillRect(0, 0, out.width, out.height);
 
-  // Inner glass artwork
+  // Inner glass artwork (ensure solid natural liquid backing even when clear desk backdrop is active)
+  const liq = octx.createLinearGradient(0, pad, 0, pad + canvas.height);
+  liq.addColorStop(0, palette.liquidTop);
+  liq.addColorStop(1, palette.liquidBottom);
+  octx.fillStyle = liq;
+  octx.fillRect(pad, pad, canvas.width, canvas.height);
   octx.drawImage(canvas, pad, pad);
 
   const stamp = new Date().toISOString().slice(0, 19).replaceAll(':', '-').replace('T', '_');
@@ -536,7 +564,7 @@ async function shareApp() {
     if (err && err.name === 'AbortError') return;
   }
   try {
-    await navigator.clipboard.writeText(shareUrl);
+    await copyWithFallback(shareUrl);
     showToast(t.copiedToast);
   } catch {
     showToast(shareUrl);
@@ -581,7 +609,8 @@ function attachMotionListeners() {
   motionActive = true;
 }
 
-function detachMotionListeners() {
+window.addEventListener('pagehide', () => { detachMotionListeners(); });
+  function detachMotionListeners() {
   if (!motionActive) return;
   window.removeEventListener('devicemotion', handleDeviceMotion);
   window.removeEventListener('deviceorientation', handleDeviceOrientation);
@@ -607,7 +636,7 @@ async function toggleMotionSensor() {
 
   const hasMotionApi = typeof window.DeviceMotionEvent !== 'undefined' ||
     typeof window.DeviceOrientationEvent !== 'undefined';
-  if (!hasMotionApi) {
+  if (!window.isSecureContext || !hasMotionApi) {
     showToast(t.motionUnavailable);
     return;
   }
@@ -697,7 +726,7 @@ canvas.addEventListener('click', event => {
 });
 
 document.addEventListener('keydown', event => {
-  if (event.defaultPrevented) return;
+  if (event.defaultPrevented || (backdrop && backdrop.isFraming())) return;
   const tag = event.target && event.target.tagName;
   const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
   if (event.key === '?' && !typing) {
@@ -771,3 +800,24 @@ translate();
 syncCanvasDisplaySize();
 drawFrame();
 updateStatusUI(true);
+
+async function copyWithFallback(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return;
+  } catch {
+    const previous = document.activeElement;
+    const field = document.createElement('textarea');
+    field.readOnly = true;
+    field.value = text;
+    field.style.cssText = 'position:fixed;inset:0 auto auto 0;width:1px;height:1px;opacity:0';
+    (document.querySelector('dialog:modal') || document.body).appendChild(field);
+    try {
+      field.select();
+      if (!document.execCommand('copy')) throw Error('Copy unavailable');
+    } finally {
+      field.remove();
+      previous?.focus({preventScroll:true});
+    }
+  }
+}

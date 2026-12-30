@@ -42,10 +42,12 @@ test('one portable file with same version and full license', () => {
   assert.ok(html.includes(read('version.js').trim()));
   const stripped = html
     .replace(/<a id="feedback" href="https:\/\/peterkuo\.github\.io\/webApps\/feedback\/\?[^"]*" target="_blank" rel="noopener noreferrer" data-text="feedback">[^<]*<\/a>/g, '')
-    .replace(/<a id="catalogLink" href="https:\/\/peterkuo\.github\.io\/webApps\/" target="_blank" rel="noopener noreferrer" data-text="catalogLink">[^<]*<\/a>/g, '');
-  assert.doesNotMatch(stripped, /(?:href|src)\s*=|goatcounter|google-site-verification/i);
+    .replace(/<a id="moreApps" href="https:\/\/peterkuo\.github\.io\/webApps\/" target="_blank" rel="noopener noreferrer" data-text="catalogLink">[^<]*<\/a>/g, '');
+  const strippedStatic = stripped.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, m => m.slice(0, m.indexOf('>') + 1));
+  assert.doesNotMatch(strippedStatic, /(?:href|src)\s*=/i);
+  assert.doesNotMatch(stripped, /goatcounter|google-site-verification/i);
   assert.match(html, /id="feedback" href="https:\/\/peterkuo\.github\.io\/webApps\/feedback\/\?app=sand-frame&amp;lang=en"/);
-  assert.match(html, /id="catalogLink" href="https:\/\/peterkuo\.github\.io\/webApps\/"/);
+  assert.match(html, /id="moreApps" href="https:\/\/peterkuo\.github\.io\/webApps\/"/);
   assert.doesNotMatch(read('style.css'),/@import\b|url\(/i);
   assert.match(read('index.html'), /href="\.\/offline.html" download=/);
 });
@@ -295,8 +297,8 @@ test('archive index is complete, newest first, with isolated, fixed, licensed co
     assert.ok(html.includes("const RELEASE = '"+version+"';"));
     assert.match(html,/Content-Security-Policy.*default-src 'none'/);
     assert.match(html,/MIT License/);
-    assert.doesNotMatch(html,/serviceWorker|goatcounter|indexedDB|sessionStorage|\bfetch\s*\(/i);
-    for (const call of html.matchAll(/localStorage\.\w+\((.*)/g)) {
+    assert.doesNotMatch(html.replace(/\bindexedDB\.open\(/g,''),/serviceWorker|goatcounter|indexedDB|sessionStorage|\bfetch\s*\(/i);
+    for (const call of html.matchAll(/(?:localStorage\.\w+|indexedDB\.open)\((.*)/g)) {
       assert.ok(call[1].startsWith("'archive:sand-frame:"+version+":' + "),file);
     }
   }

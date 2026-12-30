@@ -649,10 +649,12 @@
       return { moves: totalMoves, settled: this.settled, progress: this.progress };
     }
 
-    _ensurePaletteLUT(paletteIndex) {
+    _ensurePaletteLUT(paletteIndex, liquidAlpha = 255) {
       const idx = Math.max(0, Math.min(PALETTES.length - 1, paletteIndex | 0));
-      if (this.paletteCacheKey === idx) return;
-      this.paletteCacheKey = idx;
+      const alpha = clampByte(liquidAlpha);
+      const cacheKey = idx * 256 + alpha;
+      if (this.paletteCacheKey === cacheKey) return;
+      this.paletteCacheKey = cacheKey;
       const p = PALETTES[idx];
       const top = hexToRgb(p.liquidTop);
       const bot = hexToRgb(p.liquidBottom);
@@ -661,7 +663,7 @@
         const r = clampByte(top[0] + (bot[0] - top[0]) * t);
         const g = clampByte(top[1] + (bot[1] - top[1]) * t);
         const b = clampByte(top[2] + (bot[2] - top[2]) * t);
-        this.liquidRowLUT[y] = packRGBA(r, g, b, 255);
+        this.liquidRowLUT[y] = packRGBA(r, g, b, alpha);
       }
       for (let type = 1; type <= 4; type++) {
         const [br, bg, bb] = p.sands[type - 1];
@@ -674,8 +676,8 @@
       }
     }
 
-    renderToUint32(rgba32, paletteIndex) {
-      this._ensurePaletteLUT(paletteIndex);
+    renderToUint32(rgba32, paletteIndex, liquidAlpha = 255) {
+      this._ensurePaletteLUT(paletteIndex, liquidAlpha);
       const { width: w, height: h, kind, shade, liquidRowLUT, sandLUT } = this;
       for (let y = 0; y < h; y++) {
         const row = y * w;

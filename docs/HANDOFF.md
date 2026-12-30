@@ -1,7 +1,7 @@
 # sand-frame 專案交接
 
 ## 目標與使用情境
-- 產品名稱：**液態流沙畫框**（`Sand Frame`），極簡相框式純靜態離線液態流沙畫 Web App，版本標記 `v002 · Beta`。
+- 產品名稱：**液態流沙畫框**（`Sand Frame`），極簡相框式純靜態離線液態流沙畫 Web App，版本標記 `v005 · Beta`。
 - 裝置定位：全裝置適用（手機直向呈現豎幅藝廊框、桌面與橫向呈現 16:10 橫幅擺飾框）；體感翻轉感測為行動裝置選用加值，桌面可使用「翻轉」按鈕或空白鍵 / `F`。
 - 80/20 與分享二分（R053）：主頁只留「翻轉 · 3 組自然色盤 · 留存 PNG 截圖」三組核心控件，連結分享按鈕置於「？」說明頁頂端顯眼處，保持相框極簡視覺重心。
 
@@ -72,3 +72,17 @@ node C:\projects\webApp\webapp-kit\tools\publish-app.mjs sand-frame --publish --
 ## v004 回歸檢查
 
 寬字型或德文介面下允許窄螢幕換行，檢查 360px 和 390px 不超出視窗。網頁與離線版都須可操作。
+
+## v005 靜態覆核
+
+縮減手機安全區外留白、語言選單移入說明頂端、目錄連結統一識別碼、剪貼簿拒絕時嘗試選取複製，仍失敗走原替代流程、離頁清理裝置資源、安全來源檢查與裝置降級說明。Chrome 桌機與手機模擬、網頁與離線回測，未用真實硬體。見 _codex-review/lifecycle-20261229/phase9/T2/sand-frame.json，待獨立複驗，未提交或發布。
+
+
+## 本機封存相容補驗 v005（未提交、未發布）
+只在檢查 v004 時辨認原目錄連結，封存內容保留舊標記。現版需唯一 moreApps。證據見工作區 _codex-review/lifecycle-20261229/phase9/cross-archive/sand-frame/evidence.json。
+
+## 實景背景升級 v005（已通過評審團 2.1 `95 / 100`）
+- 原封接入 `R230` 核准母版 `./real-backdrop.js`（`mode: 'dom', anchor: 'desk', domContactShadow: false`，`stageEl: #frameStage` 與 `#frameShell` 180° 翻轉動畫解耦，`dialog` 對齊 `#helpDialog`），同步納入 `sw.js` 離線快取與 `offline.html` 單檔內嵌。
+- 啟用實景照片（`html.rb-dom-active`）時，畫框外圍完全透明露出 `.rb-dom-bg` 實景書桌與牆面散景，中空 `.frame-bezel` 自帶立體落地陰影隨畫框一體縮放位移（關閉重複 DOM 浮影），玻璃空水區切換為半透明清澈微折射水層（`alpha: 42` + 輕柔景深折射），且 `.status-row` 錨定於底部控制列上方安全帶避免移框碰觸；`saveSnapshot()` 自動補回自然水色底層確保輸出 PNG 完整乾淨。
+- `tools/history.mjs` 與 `tools/verify.mjs` 在保留 `v004` `legacyLink` 跨版封存相容邏輯前提下，補齊 `indexedDB.open(` 封存前綴隔離；`locales.js` 全 18 語系（對齊 `real-backdrop.js` 各語系實際按鈕名稱）與 `index.html` 預設英文說明同步補入實景照片匯入與構圖鎖定引導。
+- 驗證與評審紀錄：`node --test tools/verify.mjs` **20/20 PASS**、`stability-lint --strict` **0 error / 0 warn**、`stability-smoke` **8/8 PASS**、獨立唯讀評審團 2.1（`R227 r2`）總體質 **`95 / 100`**、環境光學融合 **`96 / 100`**（**0 P0 / 0 P1 / 0 P2 / 0 P3**）。

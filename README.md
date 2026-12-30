@@ -14,6 +14,7 @@ A minimalist, offline liquid sand art frame for iPhone, iPad, Android phones and
   3. Basalt & Dusk (basalt charcoal, slate indigo, cool dusk sand, frost white)
 - **One-tap snapshot**: Save the framed mountain landscape as a clean PNG image.
 - **Optional tilt-to-flip**: Enable DeviceOrientation inside Help (?) on supported mobile devices. Tap gently inside the glass to release trapped bubbles.
+- **Real desk photo backdrop**: Import, drag-and-drop, or paste your own desk photo in Help (?), adjust framing and depth-of-field blur, and lock the translucent glass sand frame right onto your real desk.
 
 ## Controls
 
@@ -25,7 +26,7 @@ A minimalist, offline liquid sand art frame for iPhone, iPad, Android phones and
 
 ## Privacy & page views
 
-All settings (`sand-frame.language`, `sand-frame.settings`) stay locally in your browser via `localStorage`. No user data, images, or sensor readings leave your device.
+All settings (`sand-frame.language`, `sand-frame.settings`) and any imported backdrop photo (`IndexedDB` + framing prefs) stay locally in your browser. No user data, images, or sensor readings leave your device.
 
 On the official site, [GoatCounter](https://www.goatcounter.com/help/privacy) counts online page visits under the fixed path `/sand-frame/`. The request uses a fixed title and a random cache buster, excluding URL parameters, fragments, user input, and actions. Local previews, offline launches, and downloaded files skip counting.
 
